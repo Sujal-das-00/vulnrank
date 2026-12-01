@@ -23,6 +23,14 @@ NEW_INTENTS = [
     "SMART_CONTRACT_AUDIT_GENERAL", "CONTENT_MODERATION_GENERAL", "PLAGIARISM_DETECTION_GENERAL", "EMAIL_SECURITY_GENERAL", "TRANSACTION_RISK_GENERAL"]
 
 
+# Added 2026-11-28 from the epoch-69 leaderboard: the intents the network scores (FX rates, conversion, TLS certificate) plus CVE_LOOKUP_CVSS.
+MARKET_INTENTS = ["FX_NOW_CAD", "FX_NOW_SEK", "FX_NOW_EUR", "CURRENCY_EXCHANGE_CONVERT", "SSL_VERIFICATION_CERT", "CVE_LOOKUP_CVSS"]
+# Added later the same day, chosen from the per-intent scores in the miner registry: a keyless source exists and the best scores so far are low.
+MORE_INTENTS = ["STORM_ALERT_GENERAL", "SPORTS_SCORE_GENERAL", "GAME_RESULT_GENERAL", "VALIDATOR_PERFORMANCE_VERIFY_GENERAL", "TOKEN_HOLDER_COUNT_GENERAL",
+                "ACADEMIC_SEARCH_GENERAL"]
+DATA_INTENTS = ["STOCK_PRICE_US_EQUITY", "IP_GEOLOCATION_GENERAL", "MACRO_ECONOMIC_INDICATOR_GENERAL", "WEATHER_FORECAST_GENERAL", "FINANCIAL_DATA_GENERAL"]
+
+
 def test_closed_set_keys():
     assert set(M) <= ROOT_KEYS
     assert {"version", "kind", "id", "slug", "name", "base_url"} <= set(M)
@@ -36,7 +44,7 @@ def test_intent_is_canonical_and_consistent():
         "VULNERABILITY_TRIAGE_GENERAL", "SECURITY_REVIEW_GENERAL", "CRYPTO_PRICE_USD", "WEATHER_CHECK_TEMPERATURE",
         "GAS_PRICE_GENERAL", "ONCHAIN_TX_LOOKUP_GENERAL", "DNS_RECORD_LOOKUP_GENERAL",
         "SANCTIONS_SCREENING_MATCH_GENERAL", "CORPORATE_REGISTRY_LOOKUP_GENERAL", "VENDOR_VERIFY_GENERAL", "REGULATORY_FILING_MONITOR_GENERAL",
-        "CONTRACT_OBLIGATION_AUDIT_GENERAL", "SENTIMENT_ANALYSIS_GENERAL", "LANGUAGE_TRANSLATION_GENERAL", *NEW_INTENTS]
+        "CONTRACT_OBLIGATION_AUDIT_GENERAL", "SENTIMENT_ANALYSIS_GENERAL", "LANGUAGE_TRANSLATION_GENERAL", *NEW_INTENTS, *MARKET_INTENTS, *DATA_INTENTS, *MORE_INTENTS]
     assert all(set(e["intents"]) <= set(M["semantics"]["supported_intents"]) for e in M["endpoints"])
     assert set(M["intent_mapping"]) == set(M["semantics"]["supported_intents"])
     paths = {e["path"]: e for e in M["endpoints"]}
@@ -95,6 +103,62 @@ def test_new_intents_are_distinct_declared_and_routed():
         assert set(M["intent_mapping"][intent]["input"]) >= {p["name"] for p in required}, intent
 
 
+def test_market_intents_are_declared_routed_and_mapped():
+    from app.main import MARKET_INTENTS as ROUTED, MARKET_ROUTES
+    assert ROUTED == MARKET_INTENTS
+    paths = {e["path"]: e for e in M["endpoints"]}
+    graded = {"FX_NOW_CAD": "rate", "FX_NOW_SEK": "rate", "FX_NOW_EUR": "rate", "CURRENCY_EXCHANGE_CONVERT": "converted_amount",
+              "SSL_VERIFICATION_CERT": "certificate_valid", "CVE_LOOKUP_CVSS": "cvss_score"}
+    for route, intent in MARKET_ROUTES:
+        assert paths[route]["intents"] == [intent] and M["intent_mapping"][intent]["endpoint"] == route
+        out = M["intent_mapping"][intent]["output"]
+        assert out[graded[intent]]["path"] == graded[intent]
+        assert all(v["path"].rstrip("[]") in M["output_schema"]["properties"] for v in out.values()), intent
+        required = paths[route]["params"]["query"]["required"]
+        assert required and all(p["name"] in M["input_schema"]["properties"] for p in required), intent
+        assert set(M["intent_mapping"][intent]["input"]) >= {p["name"] for p in required}, intent
+
+
+def test_data_intents_are_declared_routed_and_mapped():
+    from app.main import DATA_INTENTS as ROUTED, DATA_ROUTES
+    assert ROUTED == DATA_INTENTS
+    paths = {e["path"]: e for e in M["endpoints"]}
+    # the field names are the catalogue's own `answer` names for each intent
+    graded = {"STOCK_PRICE_US_EQUITY": {"price_usd"}, "IP_GEOLOCATION_GENERAL": {"ip", "country", "city", "latitude", "longitude", "isp"},
+              "MACRO_ECONOMIC_INDICATOR_GENERAL": {"rate_pct"},
+              "WEATHER_FORECAST_GENERAL": {"location", "when", "temp_max_c", "temp_min_c", "precipitation_probability_pct", "condition"},
+              "FINANCIAL_DATA_GENERAL": {"asset", "market_cap_usd", "volume_24h_usd", "metrics", "as_of"}}
+    for route, intent in DATA_ROUTES:
+        assert paths[route]["intents"] == [intent] and M["intent_mapping"][intent]["endpoint"] == route
+        out = M["intent_mapping"][intent]["output"]
+        assert set(out) == graded[intent], intent
+        assert all(v["path"].rstrip("[]") in M["output_schema"]["properties"] for v in out.values()), intent
+        required = paths[route]["params"]["query"]["required"]
+        assert required and all(p["name"] in M["input_schema"]["properties"] for p in required), intent
+        assert set(M["intent_mapping"][intent]["input"]) >= {p["name"] for p in required}, intent
+
+
+def test_more_intents_are_declared_routed_and_mapped():
+    from app.main import MORE_INTENTS as ROUTED, MORE_ROUTES
+    assert ROUTED == MORE_INTENTS
+    paths = {e["path"]: e for e in M["endpoints"]}
+    # the field names are the catalogue's own `answer` names for each intent
+    graded = {"STORM_ALERT_GENERAL": {"location", "risk_score", "risk_level", "peak_gust_kmh", "precipitation_mm", "window"},
+              "SPORTS_SCORE_GENERAL": {"home_team", "away_team", "home_score", "away_score", "status", "date"},
+              "GAME_RESULT_GENERAL": {"winner", "home_team", "away_team", "home_score", "away_score", "date"},
+              "VALIDATOR_PERFORMANCE_VERIFY_GENERAL": {"effective_balance"},
+              "TOKEN_HOLDER_COUNT_GENERAL": {"token", "chain", "holders_count", "token_symbol"},
+              "ACADEMIC_SEARCH_GENERAL": {"answer", "paper_titles", "dois", "total_matches", "brief"}}
+    for route, intent in MORE_ROUTES:
+        assert paths[route]["intents"] == [intent] and M["intent_mapping"][intent]["endpoint"] == route
+        out = M["intent_mapping"][intent]["output"]
+        assert set(out) == graded[intent], intent
+        assert all(v["path"].rstrip("[]") in M["output_schema"]["properties"] for v in out.values()), intent
+        required = paths[route]["params"]["query"]["required"]
+        assert required and all(p["name"] in M["input_schema"]["properties"] for p in required), intent
+        assert set(M["intent_mapping"][intent]["input"]) >= {p["name"] for p in required}, intent
+
+
 def test_description_counts_match():
     n = len(M["semantics"]["supported_intents"])
-    assert n == 31 and "Thirty-one" in M["description"] and "Thirty-one" in M["input_schema"]["description"]
+    assert n == 48 and "Forty-eight" in M["description"] and "Forty-eight" in M["input_schema"]["description"]

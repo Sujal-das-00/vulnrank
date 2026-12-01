@@ -9,7 +9,7 @@ slug: vulnrank-triage
 protocol: generic
 name: VulnRank - Security, Compliance and Verified Lookups
 description: >-
-  Thirty-one intents. Deterministic and sourced, no language model: a source that is unavailable is reported as unavailable, never as a
+  Forty-eight intents. Deterministic and sourced, no language model: a source that is unavailable is reported as unavailable, never as a
   negative result. Security: CVE triage (NVD CVSS v3.1 score with CISA KEV, FIRST EPSS, asset-aware priority), pre-launch security review
   of code, packages, a public GitHub repository or website with a cited legal checklist, and static audit of Solidity source. Legal and
   compliance: sanctions screening (OFAC SDN and UN consolidated lists), legal-entity register records (GLEIF), vendor verification (EU VAT
@@ -18,8 +18,12 @@ description: >-
   (VADER), translation (MyMemory; the text is sent to that service), text classification, keyword and entity extraction, extractive
   summarisation, semantic similarity, AI-text detection and model-output evaluation (all rule-based). Blockchain and DeFi: USD crypto
   price (Coinbase, Kraken), gas price, transaction status, wallet balance and token total supply on Ethereum, Base, Arbitrum, Polygon and
-  Optimism (two public RPC operators that must agree), and TVL, APY and pool liquidity (DefiLlama). Also current city temperature
-  (Open-Meteo) and DNS record presence (Google Public DNS, Cloudflare). Screening, scoring and compliance output is evidence for human
+  Optimism (two public RPC operators that must agree), and TVL, APY and pool liquidity (DefiLlama). Market data: live USD/CAD, USD/SEK
+  and USD/EUR rates and currency conversion (ECB reference rates via Frankfurter, with a second source), US share prices (Nasdaq and CNBC,
+  cross-checked), market cap and volume for crypto assets (coinpaprika) and US equities (Nasdaq), World Bank annual indicators (inflation,
+  unemployment, GDP growth, interest rates), IP geolocation (two public databases), an hourly weather forecast and storm-risk score (Open-Meteo, US NWS alerts), live sports scores and final results (ESPN), Ethereum validator state and token holder counts, scholarly paper search (Crossref) and TLS certificate
+  validity of a public host (live handshake). Also current city temperature (Open-Meteo), DNS record presence (Google Public DNS, Cloudflare)
+  and CVSS lookup of one CVE. Screening, scoring and compliance output is evidence for human
   review, not legal or financial advice.
 base_url: https://vulnrank.onrender.com
 
@@ -675,9 +679,300 @@ endpoints:
             intents: ["*"]
             description: "Plain-language description of the payment and its context."
 
+  - path: /fx-now-cad
+    external_path: /fx-now-cad
+    method: GET
+    description: >-
+      Live mid-market USD/CAD exchange rate (Canadian dollar) from the European Central Bank reference rates via Frankfurter, corroborated by a second
+      source and the Bank of Canada. Returns rate (units of CAD per 1 US dollar unless a pair such as CAD/USD is asked), the inverse rate and the rate date. A rate with no amount to convert.
+    intents: [FX_NOW_CAD]
+    params:
+      query:
+        required:
+          - name: currency
+            type: string
+            intents: ["*"]
+            description: "The currency or pair asked about, for example CAD, USD/CAD or CAD/USD."
+
+  - path: /fx-now-sek
+    external_path: /fx-now-sek
+    method: GET
+    description: >-
+      Live mid-market USD/SEK exchange rate (Swedish krona) from the European Central Bank reference rates via Frankfurter, corroborated by a second
+      source. Returns rate (units of SEK per 1 US dollar unless a pair such as SEK/USD is asked), the inverse rate and the rate date. A rate with no amount to convert.
+    intents: [FX_NOW_SEK]
+    params:
+      query:
+        required:
+          - name: currency
+            type: string
+            intents: ["*"]
+            description: "The currency or pair asked about, for example SEK, USD/SEK or SEK/USD."
+
+  - path: /fx-now-eur
+    external_path: /fx-now-eur
+    method: GET
+    description: >-
+      Live mid-market USD/EUR exchange rate (euro) from the European Central Bank reference rates via Frankfurter, corroborated by a second
+      source. Returns rate (units of EUR per 1 US dollar unless a pair such as EUR/USD is asked), the inverse rate and the rate date. A rate with no amount to convert.
+    intents: [FX_NOW_EUR]
+    params:
+      query:
+        required:
+          - name: currency
+            type: string
+            intents: ["*"]
+            description: "The currency or pair asked about, for example EUR, USD/EUR or EUR/USD."
+
+  - path: /currency-convert
+    external_path: /currency-convert
+    method: GET
+    description: >-
+      Convert a stated amount between two currencies at today's ECB reference rate (Frankfurter, corroborated by a second source). Returns
+      converted_amount in the target currency, the rate used and its date. Before fees or spread; not a quote from a bank.
+    intents: [CURRENCY_EXCHANGE_CONVERT]
+    params:
+      query:
+        required:
+          - name: from_currency
+            type: string
+            intents: ["*"]
+            description: "Source currency code, for example USD."
+          - name: to_currency
+            type: string
+            intents: ["*"]
+            description: "Target currency code, for example EUR."
+          - name: amount
+            type: string
+            intents: ["*"]
+            description: "The amount to convert, a non-negative number."
+
+  - path: /ssl-check
+    external_path: /ssl-check
+    method: GET
+    description: >-
+      Live TLS handshake with a public host (port 443): is its certificate currently valid and trusted? Chain, expiry and hostname are verified
+      against the platform trust store. Returns certificate_valid (true or false), the issuer, validity dates and days remaining. A host that
+      cannot be reached is reported as not checked (null), never as invalid. Private and internal addresses are refused.
+    intents: [SSL_VERIFICATION_CERT]
+    params:
+      query:
+        required:
+          - name: host
+            type: string
+            intents: ["*"]
+            description: "Hostname, for example example.com (a full URL or host:443 is also accepted)."
+
+  - path: /cve-lookup
+    external_path: /cve-lookup
+    method: GET
+    description: >-
+      The CVSS base score and severity of one CVE: NVD primary CVSS v3.1 first, with Shodan CVEDB as a labelled fallback when NVD is slow.
+      Returns cvss_score, severity, description, published date and a reference link. For ranking several findings use the triage endpoint.
+    intents: [CVE_LOOKUP_CVSS]
+    params:
+      query:
+        required:
+          - name: cve_id
+            type: string
+            intents: ["*"]
+            description: "One CVE identifier, for example CVE-2021-44228."
+
+  - path: /stock-price
+    external_path: /stock-price
+    method: GET
+    description: >-
+      Current share price in US dollars of a US-listed stock or ETF: the last regular-session price from Nasdaq, cross-checked against CNBC.
+      Returns price_usd, the company name, the quote date and which sources agreed. An unknown ticker is reported as not found, never priced.
+    intents: [STOCK_PRICE_US_EQUITY]
+    params:
+      query:
+        required:
+          - name: ticker
+            type: string
+            intents: ["*"]
+            description: "US stock or ETF ticker, for example AAPL (a company name such as Apple is also understood)."
+
+  - path: /ip-geolocation
+    external_path: /ip-geolocation
+    method: GET
+    description: >-
+      Where a public IPv4 or IPv6 address is located: country, region, city, latitude and longitude, and the network operator (ISP and ASN),
+      from two public geolocation databases that are compared. Approximate (city level at best). Private and reserved addresses are answered
+      locally as not locatable and are never sent to a third party.
+    intents: [IP_GEOLOCATION_GENERAL]
+    params:
+      query:
+        required:
+          - name: ip
+            type: string
+            intents: ["*"]
+            description: "Public IP address, for example 8.8.8.8."
+
+  - path: /macro-indicator
+    external_path: /macro-indicator
+    method: GET
+    description: >-
+      A published annual macroeconomic statistic for a country from the World Bank World Development Indicators: inflation (CPI), unemployment,
+      GDP growth, lending, deposit and real interest rates, government debt, current account and more. Returns rate_pct for the requested year
+      or the latest published year. Annual and lagged: not a monthly print and not a central-bank policy rate (those are reported as unsupported).
+    intents: [MACRO_ECONOMIC_INDICATOR_GENERAL]
+    params:
+      query:
+        required:
+          - name: indicator
+            type: string
+            intents: ["*"]
+            description: "The statistic, for example inflation, unemployment or GDP growth."
+          - name: country
+            type: string
+            intents: ["*"]
+            description: "Country name or ISO code, for example United States, India or DE."
+          - name: year
+            type: string
+            intents: ["*"]
+            description: "Four-digit year; the latest published year is used when it is empty."
+
+  - path: /weather-forecast
+    external_path: /weather-forecast
+    method: GET
+    description: >-
+      Weather forecast for a place over the next N hours (default 24, up to 168) from Open-Meteo: highest and lowest air temperature, highest
+      hourly chance of precipitation, expected precipitation and the most significant condition. The place is resolved from a city name or
+      latitude,longitude. Not a past-forecast verification and not the current temperature.
+    intents: [WEATHER_FORECAST_GENERAL]
+    params:
+      query:
+        required:
+          - name: location
+            type: string
+            intents: ["*"]
+            description: "City or place, for example Lisbon, or latitude,longitude."
+          - name: window_hours
+            type: string
+            intents: ["*"]
+            description: "Forecast window in hours, for example 24."
+
+  - path: /financial-data
+    external_path: /financial-data
+    method: GET
+    description: >-
+      Market data beyond a single price: market capitalisation and 24-hour trading volume in US dollars for a crypto asset (coinpaprika), and
+      market cap, price, sector, 52-week range and dividend for a US-listed equity (Nasdaq). Company fundamentals such as P/E or revenue
+      growth are not published by these sources and are never estimated. An asset that does not match exactly is reported as not found.
+    intents: [FINANCIAL_DATA_GENERAL]
+    params:
+      query:
+        required:
+          - name: asset
+            type: string
+            intents: ["*"]
+            description: "Crypto token name or symbol (Solana, ETH) or a US stock ticker (AAPL)."
+
+  - path: /storm-alert
+    external_path: /storm-alert
+    method: GET
+    description: >-
+      Severe-weather risk for a place over the next N hours (default 24): a documented 0-100 score from Open-Meteo's hourly forecast (peak wind gust, hourly and total precipitation, thunderstorm, heavy snow and freezing rain) plus official US National Weather Service alerts for US locations.
+      Returns risk_score, risk_level, peak_gust_kmh and precipitation_mm.
+      Outside the US there is no official alert feed and the answer says it is a forecast-based estimate.
+    intents: [STORM_ALERT_GENERAL]
+    params:
+      query:
+        required:
+          - name: location
+            type: string
+            intents: ["*"]
+            description: "City or place, for example Miami, Florida."
+          - name: window_hours
+            type: string
+            intents: ["*"]
+            description: "Window in hours, for example 24."
+
+  - path: /sports-score
+    external_path: /sports-score
+    method: GET
+    description: >-
+      Current or most recent score of a game between named teams, from ESPN scoreboards (NBA, WNBA, NFL, MLB, NHL and major soccer leagues), searched over today and the two previous days.
+      Returns both teams, both scores, the status and the date.
+      A fixture not on those scoreboards is reported as not found.
+    intents: [SPORTS_SCORE_GENERAL]
+    params:
+      query:
+        required:
+          - name: game
+            type: string
+            intents: ["*"]
+            description: "The fixture or team, for example Lakers vs Celtics."
+
+  - path: /game-result
+    external_path: /game-result
+    method: GET
+    description: >-
+      Final outcome of a completed game between named teams, from ESPN scoreboards (NBA, WNBA, NFL, MLB, NHL and major soccer leagues) over the last three days.
+      Returns the winner, both teams, both scores and the date.
+      A game still in progress is reported as not completed, never given a winner.
+    intents: [GAME_RESULT_GENERAL]
+    params:
+      query:
+        required:
+          - name: game
+            type: string
+            intents: ["*"]
+            description: "The fixture, for example Who won the Lakers vs Celtics game?"
+
+  - path: /validator-performance
+    external_path: /validator-performance
+    method: GET
+    description: >-
+      State of one Ethereum validator by index from two independent public beacon-node operators that must agree: effective balance (in gwei), actual balance, status, slashed flag and activation or exit epoch.
+      Attestation rate, proposal rate and yield need historical indexer data and are not provided.
+    intents: [VALIDATOR_PERFORMANCE_VERIFY_GENERAL]
+    params:
+      query:
+        required:
+          - name: validator_index
+            type: string
+            intents: ["*"]
+            description: "Validator index, for example 412903."
+
+  - path: /token-holders
+    external_path: /token-holders
+    method: GET
+    description: >-
+      Number of distinct holder addresses of an ERC-20 token on Ethereum mainnet from the Blockscout index.
+      Other chains are reported as not supported rather than estimated.
+    intents: [TOKEN_HOLDER_COUNT_GENERAL]
+    params:
+      query:
+        required:
+          - name: token
+            type: string
+            intents: ["*"]
+            description: "Token contract address (0x...) or a known symbol such as USDT."
+          - name: chain
+            type: string
+            intents: ["*"]
+            description: "Network, for example ethereum."
+
+  - path: /academic-search
+    external_path: /academic-search
+    method: GET
+    description: >-
+      Search of scholarly works (journal articles, preprints, books) in Crossref: returns the matching titles and DOIs by relevance, the first authors and years, and the total number of matches.
+      Titles and DOIs are returned as published; nothing is summarised.
+    intents: [ACADEMIC_SEARCH_GENERAL]
+    params:
+      query:
+        required:
+          - name: query
+            type: string
+            intents: ["*"]
+            description: "The topic, for example CRISPR gene editing."
+
 input_schema:
   type: object
-  description: "Thirty-one endpoints with different request shapes (cve_id, target, symbol, location, chain, tx_hash, name, company, vendor, entity, contract, text, ...)."
+  description: "Forty-eight endpoints with different request shapes (cve_id, target, symbol, location, chain, tx_hash, name, company, vendor, entity, contract, text, ...)."
   properties:
     cve_id:
       type: string
@@ -724,6 +1019,21 @@ input_schema:
     token: { type: string }
     top_n: { type: string }
     transaction: { type: string }
+    currency: { type: string }
+    from_currency: { type: string }
+    to_currency: { type: string }
+    amount: { type: string }
+    host: { type: string }
+    ticker: { type: string }
+    ip: { type: string }
+    indicator: { type: string }
+    window_hours: { type: string }
+    year: { type: string }
+    game: { type: string }
+    validator_index: { type: string }
+    query: { type: string }
+    topic: { type: string }
+    asset: { type: string }
 
 output_schema:
   type: object
@@ -826,6 +1136,50 @@ output_schema:
     token_symbol: { type: [string, "null"] }
     total_supply: { type: [number, "null"] }
     tvl_usd: { type: [number, "null"] }
+    rate: { type: [number, "null"], description: "Live mid-market exchange rate (units of the quote currency per one base currency, USD base by default)." }
+    pair: { type: [string, "null"] }
+    converted_amount: { type: [number, "null"] }
+    certificate_valid: { type: [boolean, "null"], description: "TLS certificate currently valid and trusted; null when the host could not be checked." }
+    cvss_score: { type: [number, "null"], minimum: 0, maximum: 10 }
+    description: { type: [string, "null"] }
+    published: { type: [string, "null"] }
+    references: { type: array }
+    ip: { type: [string, "null"] }
+    country: { type: [string, "null"] }
+    city: { type: [string, "null"] }
+    latitude: { type: [number, "null"] }
+    longitude: { type: [number, "null"] }
+    isp: { type: [string, "null"] }
+    rate_pct: { type: [number, "null"], description: "World Bank annual value in percent for the requested year." }
+    location: { type: [string, "null"] }
+    when: { type: [string, "null"] }
+    temp_max_c: { type: [number, "null"] }
+    temp_min_c: { type: [number, "null"] }
+    precipitation_probability_pct: { type: [number, "null"] }
+    condition: { type: [string, "null"] }
+    asset: { type: [string, "null"] }
+    market_cap_usd: { type: [number, "null"] }
+    volume_24h_usd: { type: [number, "null"] }
+    metrics: { type: [object, "null"] }
+    peak_gust_kmh: { type: [number, "null"] }
+    precipitation_mm: { type: [number, "null"] }
+    window: { type: [string, "null"] }
+    home_team: { type: [string, "null"] }
+    away_team: { type: [string, "null"] }
+    home_score: { type: [number, "null"] }
+    away_score: { type: [number, "null"] }
+    date: { type: [string, "null"] }
+    winner: { type: [string, "null"] }
+    effective_balance: { type: [number, "null"] }
+    token: { type: [string, "null"] }
+    holders_count: { type: [number, "null"] }
+    paper_titles: { type: [array, "null"] }
+    dois: { type: [array, "null"] }
+    total_matches: { type: [number, "null"] }
+    brief: { type: [string, "null"] }
+    topic: { type: [string, "null"] }
+    headlines: { type: [array, "null"] }
+    top_headline: { type: [string, "null"] }
 
 intent_mapping:
   VULNERABILITY_TRIAGE_GENERAL:
@@ -1116,6 +1470,159 @@ intent_mapping:
       signals: { path: "signals[]" }
       summary: { path: "summary" }
 
+  FX_NOW_CAD:
+    endpoint: /fx-now-cad
+    input:
+      currency: { from: currency, how: "The currency or pair asked about, for example CAD or USD/CAD." }
+    output:
+      rate: { path: rate }
+  FX_NOW_SEK:
+    endpoint: /fx-now-sek
+    input:
+      currency: { from: currency, how: "The currency or pair asked about, for example SEK or USD/SEK." }
+    output:
+      rate: { path: rate }
+  FX_NOW_EUR:
+    endpoint: /fx-now-eur
+    input:
+      currency: { from: currency, how: "The currency or pair asked about, for example EUR or EUR/USD." }
+    output:
+      rate: { path: rate }
+  CURRENCY_EXCHANGE_CONVERT:
+    endpoint: /currency-convert
+    input:
+      from_currency: { from: from_currency, how: "Source currency code, for example USD." }
+      to_currency: { from: to_currency, how: "Target currency code, for example EUR." }
+      amount: { from: amount, how: "The amount to convert." }
+    output:
+      converted_amount: { path: converted_amount }
+  SSL_VERIFICATION_CERT:
+    endpoint: /ssl-check
+    input:
+      host: { from: host, how: "Hostname whose TLS certificate is checked, for example example.com." }
+    output:
+      certificate_valid: { path: certificate_valid }
+  CVE_LOOKUP_CVSS:
+    endpoint: /cve-lookup
+    input:
+      cve_id: { from: cve_id, how: "One CVE identifier, for example CVE-2021-44228." }
+    output:
+      cve_id: { path: cve_id }
+      cvss_score: { path: cvss_score }
+      severity: { path: severity }
+      description: { path: description }
+      published: { path: published }
+      references: { path: "references[]" }
+
+  STOCK_PRICE_US_EQUITY:
+    endpoint: /stock-price
+    input:
+      ticker: { from: ticker, how: "US stock or ETF ticker, for example AAPL." }
+    output:
+      price_usd: { path: price_usd }
+  IP_GEOLOCATION_GENERAL:
+    endpoint: /ip-geolocation
+    input:
+      ip: { from: ip, how: "Public IP address, for example 8.8.8.8." }
+    output:
+      ip: { path: ip }
+      country: { path: country }
+      city: { path: city }
+      latitude: { path: latitude }
+      longitude: { path: longitude }
+      isp: { path: isp }
+  MACRO_ECONOMIC_INDICATOR_GENERAL:
+    endpoint: /macro-indicator
+    input:
+      indicator: { from: indicator, how: "The statistic, for example inflation or unemployment." }
+      country: { from: country, how: "Country name or ISO code." }
+      year: { from: year, how: "Four-digit year, or empty for the latest." }
+    output:
+      rate_pct: { path: rate_pct }
+  WEATHER_FORECAST_GENERAL:
+    endpoint: /weather-forecast
+    input:
+      location: { from: location, how: "City or place, or latitude,longitude." }
+      window_hours: { from: window_hours, how: "Forecast window in hours." }
+    output:
+      location: { path: location }
+      when: { path: when }
+      temp_max_c: { path: temp_max_c }
+      temp_min_c: { path: temp_min_c }
+      precipitation_probability_pct: { path: precipitation_probability_pct }
+      condition: { path: condition }
+  FINANCIAL_DATA_GENERAL:
+    endpoint: /financial-data
+    input:
+      asset: { from: asset, how: "Crypto token name or symbol, or a US stock ticker." }
+    output:
+      asset: { path: asset }
+      market_cap_usd: { path: market_cap_usd }
+      volume_24h_usd: { path: volume_24h_usd }
+      metrics: { path: metrics }
+      as_of: { path: as_of }
+
+  STORM_ALERT_GENERAL:
+    endpoint: /storm-alert
+    input:
+      location: { from: location, how: "City or place, for example Miami, Florida." }
+      window_hours: { from: window_hours, how: "Window in hours, for example 24." }
+    output:
+      location: { path: location }
+      risk_score: { path: risk_score }
+      risk_level: { path: risk_level }
+      peak_gust_kmh: { path: peak_gust_kmh }
+      precipitation_mm: { path: precipitation_mm }
+      window: { path: window }
+  SPORTS_SCORE_GENERAL:
+    endpoint: /sports-score
+    input:
+      game: { from: game, how: "The fixture or team, for example Lakers vs Celtics." }
+    output:
+      home_team: { path: home_team }
+      away_team: { path: away_team }
+      home_score: { path: home_score }
+      away_score: { path: away_score }
+      status: { path: status }
+      date: { path: date }
+  GAME_RESULT_GENERAL:
+    endpoint: /game-result
+    input:
+      game: { from: game, how: "The fixture, for example Who won the Lakers vs Celtics game?" }
+    output:
+      winner: { path: winner }
+      home_team: { path: home_team }
+      away_team: { path: away_team }
+      home_score: { path: home_score }
+      away_score: { path: away_score }
+      date: { path: date }
+  VALIDATOR_PERFORMANCE_VERIFY_GENERAL:
+    endpoint: /validator-performance
+    input:
+      validator_index: { from: validator_index, how: "Validator index, for example 412903." }
+    output:
+      effective_balance: { path: effective_balance }
+  TOKEN_HOLDER_COUNT_GENERAL:
+    endpoint: /token-holders
+    input:
+      token: { from: token, how: "Token contract address (0x...) or a known symbol such as USDT." }
+      chain: { from: chain, how: "Network, for example ethereum." }
+    output:
+      token: { path: token }
+      chain: { path: chain }
+      holders_count: { path: holders_count }
+      token_symbol: { path: token_symbol }
+  ACADEMIC_SEARCH_GENERAL:
+    endpoint: /academic-search
+    input:
+      query: { from: query, how: "The topic, for example CRISPR gene editing." }
+    output:
+      answer: { path: answer }
+      paper_titles: { path: paper_titles }
+      dois: { path: dois }
+      total_matches: { path: total_matches }
+      brief: { path: brief }
+
 semantics:
   signal_mapping:
     label_field: priority
@@ -1153,6 +1660,23 @@ semantics:
     - PLAGIARISM_DETECTION_GENERAL
     - EMAIL_SECURITY_GENERAL
     - TRANSACTION_RISK_GENERAL
+    - FX_NOW_CAD
+    - FX_NOW_SEK
+    - FX_NOW_EUR
+    - CURRENCY_EXCHANGE_CONVERT
+    - SSL_VERIFICATION_CERT
+    - CVE_LOOKUP_CVSS
+    - STOCK_PRICE_US_EQUITY
+    - IP_GEOLOCATION_GENERAL
+    - MACRO_ECONOMIC_INDICATOR_GENERAL
+    - WEATHER_FORECAST_GENERAL
+    - FINANCIAL_DATA_GENERAL
+    - STORM_ALERT_GENERAL
+    - SPORTS_SCORE_GENERAL
+    - GAME_RESULT_GENERAL
+    - VALIDATOR_PERFORMANCE_VERIFY_GENERAL
+    - TOKEN_HOLDER_COUNT_GENERAL
+    - ACADEMIC_SEARCH_GENERAL
 
 limitations:
   - code: MAX_PARAM_LENGTH

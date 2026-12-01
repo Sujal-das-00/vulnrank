@@ -16,7 +16,8 @@ from pydantic import ValidationError
 
 from app.cache import Cache
 from app.intents import (chain as chain_intents, compliance as compliance_intents, contract as contract_intents, crypto as crypto_intents,
-                         defi as defi_intents, dns as dns_intents, emailsec as emailsec_intents, evm as evm_intents, filings as filings_intents,
+                         cve as cve_intents, defi as defi_intents, findata as findata_intents, forecast as forecast_intents, search as search_intents, sports as sports_intents, staking as staking_intents, storm as storm_intents, fx as fx_intents,
+                         ipgeo as ipgeo_intents, macro as macro_intents, ssl_check as ssl_intents, stocks as stocks_intents, dns as dns_intents, emailsec as emailsec_intents, evm as evm_intents, filings as filings_intents,
                          nlp as nlp_intents, registry as registry_intents, sanctions as sanctions_intents,
                          sentiment as sentiment_intents, solidity as solidity_intents, translate as translate_intents, vendor as vendor_intents,
                          weather as weather_intents)
@@ -47,6 +48,29 @@ EXTRA_ROUTES = [
     ("/email-security", "EMAIL_SECURITY_GENERAL"), ("/transaction-risk", "TRANSACTION_RISK_GENERAL"),
 ]
 EXTRA_INTENTS = [i for _, i in EXTRA_ROUTES]
+# (route, intent) added on 2026-11-28 after reading the epoch-69 leaderboard: the intents the network actually scores (live FX rates, currency
+# conversion, TLS certificate validity) plus CVE_LOOKUP_CVSS, which reuses the NVD client.
+MARKET_ROUTES = [
+    ("/fx-now-cad", "FX_NOW_CAD"), ("/fx-now-sek", "FX_NOW_SEK"), ("/fx-now-eur", "FX_NOW_EUR"), ("/currency-convert", "CURRENCY_EXCHANGE_CONVERT"),
+    ("/ssl-check", "SSL_VERIFICATION_CERT"), ("/cve-lookup", "CVE_LOOKUP_CVSS"),
+]
+MARKET_INTENTS = [i for _, i in MARKET_ROUTES]
+# Added later on 2026-11-28 after reading each intent's scores in the miner registry: ones with a keyless, checkable source where the best
+# scores so far are low (live share price, IP geolocation, World Bank indicators, forecast, market data).
+DATA_ROUTES = [
+    ("/stock-price", "STOCK_PRICE_US_EQUITY"), ("/ip-geolocation", "IP_GEOLOCATION_GENERAL"), ("/macro-indicator", "MACRO_ECONOMIC_INDICATOR_GENERAL"),
+    ("/weather-forecast", "WEATHER_FORECAST_GENERAL"), ("/financial-data", "FINANCIAL_DATA_GENERAL"),
+]
+DATA_INTENTS = [i for _, i in DATA_ROUTES]
+# Third batch (same day): storm risk, sports scores, validator state, token holders, scholarly search, news headlines.
+MORE_ROUTES = [
+    ("/storm-alert", "STORM_ALERT_GENERAL"), ("/sports-score", "SPORTS_SCORE_GENERAL"), ("/game-result", "GAME_RESULT_GENERAL"),
+    ("/validator-performance", "VALIDATOR_PERFORMANCE_VERIFY_GENERAL"), ("/token-holders", "TOKEN_HOLDER_COUNT_GENERAL"),
+    ("/academic-search", "ACADEMIC_SEARCH_GENERAL"),
+]
+# /news-headlines (NEWS_HEADLINES_GENERAL) is served but deliberately NOT declared: its only permissively licensed source (GDELT) answered in ~19 s,
+# far beyond the request deadline. See README. Add it to MORE_ROUTES only with a source that answers in a few seconds.
+MORE_INTENTS = [i for _, i in MORE_ROUTES]
 
 
 class _Json(logging.Formatter):
@@ -124,9 +148,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                    "GAS_PRICE_GENERAL", "ONCHAIN_TX_LOOKUP_GENERAL", "DNS_RECORD_LOOKUP_GENERAL",
                                    "SANCTIONS_SCREENING_MATCH_GENERAL", "CORPORATE_REGISTRY_LOOKUP_GENERAL", "VENDOR_VERIFY_GENERAL",
                                    "REGULATORY_FILING_MONITOR_GENERAL", "CONTRACT_OBLIGATION_AUDIT_GENERAL", "SENTIMENT_ANALYSIS_GENERAL",
-                                   "LANGUAGE_TRANSLATION_GENERAL", *EXTRA_INTENTS],
+                                   "LANGUAGE_TRANSLATION_GENERAL", *EXTRA_INTENTS, *MARKET_INTENTS, *DATA_INTENTS, *MORE_INTENTS],
                 "endpoints": ["/vuln-triage", "/launch-review", "/crypto-price", "/weather-temperature", "/gas-price", "/tx-lookup", "/dns-lookup", "/sanctions-screening",
-                              "/corporate-registry", "/vendor-verify", "/filing-monitor", "/contract-audit", "/sentiment", "/translate", *[r for r, _ in EXTRA_ROUTES], "/v1/triage", "/v1/score-model", "/v1/sources/status", "/health"]}
+                              "/corporate-registry", "/vendor-verify", "/filing-monitor", "/contract-audit", "/sentiment", "/translate", *[r for r, _ in EXTRA_ROUTES], *[r for r, _ in MARKET_ROUTES], *[r for r, _ in DATA_ROUTES], *[r for r, _ in MORE_ROUTES], "/v1/triage", "/v1/score-model", "/v1/sources/status", "/health"]}
 
     @app.get("/health")
     async def health():  # cheap: no external calls
@@ -252,6 +276,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ("/email-security", emailsec_intents.lookup, {"lookup_ok": None}, "fetch"), ("/transaction-risk", C.transaction_risk, {"risk_level": None, "risk_score": None}, "sync"),
     ]:
         _extra_route(route, handler, ensure, kind)
+
+    for route, handler, ensure, kind in [
+        ("/fx-now-cad", fx_intents.fx_now_for("CAD"), {"rate": None}, "fetch"), ("/fx-now-sek", fx_intents.fx_now_for("SEK"), {"rate": None}, "fetch"),
+        ("/fx-now-eur", fx_intents.fx_now_for("EUR"), {"rate": None}, "fetch"), ("/currency-convert", fx_intents.convert, {"converted_amount": None}, "fetch"),
+        ("/ssl-check", ssl_intents.check, {"certificate_valid": None}, "async"),
+        ("/stock-price", stocks_intents.stock_price, {"price_usd": None}, "fetch"), ("/ip-geolocation", ipgeo_intents.lookup, {"country": None, "city": None}, "fetch"),
+        ("/macro-indicator", macro_intents.indicator, {"rate_pct": None}, "fetch"), ("/weather-forecast", forecast_intents.forecast, {"temp_max_c": None}, "fetch"),
+        ("/financial-data", findata_intents.lookup, {"market_cap_usd": None}, "fetch"),
+        ("/storm-alert", storm_intents.storm_alert, {"risk_score": None}, "fetch"), ("/sports-score", sports_intents.sports_score, {"home_score": None}, "fetch"),
+        ("/game-result", sports_intents.game_result, {"winner": None}, "fetch"), ("/validator-performance", staking_intents.validator_performance, {"effective_balance": None}, "fetch"),
+        ("/token-holders", staking_intents.holder_count, {"holders_count": None}, "fetch"), ("/academic-search", search_intents.academic_search, {"paper_titles": None}, "fetch"),
+    ]:
+        _extra_route(route, handler, ensure, kind)
+
+    for route, handler, ensure, kind in [
+        ("/news-headlines", search_intents.news_headlines, {"headlines": None}, "fetch"),  # served, not declared (see MORE_ROUTES)
+    ]:
+        _extra_route(route, handler, ensure, kind)
+
+    @app.get("/cve-lookup")
+    async def cve_lookup(request: Request):
+        svc: TriageService = request.app.state.svc
+        out = await cve_intents.lookup(svc, dict(request.query_params), deadline=time.monotonic() + settings.request_deadline_sec)
+        out.setdefault("cvss_score", None)
+        return out
 
     @app.get("/sentiment")
     async def sentiment(request: Request):

@@ -32,6 +32,13 @@ ALLOWED_HOSTS = frozenset(
         "api.mymemory.translated.net",
         # blockchain data (DefiLlama TVL and yield pools)
         "api.llama.fi", "yields.llama.fi",
+        # live FX rates: ECB reference rates (Frankfurter), a second aggregator, and the Bank of Canada
+        "api.frankfurter.dev", "open.er-api.com", "www.bankofcanada.ca",
+        # stock quotes (Nasdaq, CNBC), IP geolocation, World Bank indicators, coinpaprika market data
+        "api.nasdaq.com", "quote.cnbc.com", "ipwho.is", "api.ipapi.is", "api.worldbank.org", "api.coinpaprika.com",
+        # sports scoreboards, US weather alerts, scholarly works, news headlines, beacon-chain nodes, token holder counts
+        "site.api.espn.com", "api.weather.gov", "api.crossref.org", "api.gdeltproject.org", "ethereum-beacon-api.publicnode.com", "lodestar-mainnet.chainsafe.io",
+        "eth.blockscout.com",
     }
 )
 

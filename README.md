@@ -130,3 +130,32 @@ Caveat: when this was written the catalogue marked 7 of the 17 `onchain_ready: f
 | Legal / compliance | `TRANSACTION_RISK_GENERAL` | `/transaction-risk` | `risk_level`, `risk_score`, `signals` | additive rule scorecard |
 
 No language model and no API key is used anywhere: everything is rules, lexicons, public data sources or two-RPC agreement. (`LLM_OUTPUT_EVALUATION_GENERAL` judges a model's output with structural checks; it does not call a model.) The long-text endpoints also accept POST with a JSON body.
+
+## Market and data intents (17 more, 48 in total, all declared in the manifest)
+Chosen on 2026-11-28 from the live scores in the miner registry (`devnode.telegraphprotocol.com/leaderboard/miners` for the board of scored
+intents, `/api/miners` for every miner's per-intent `scores`): the six intents the network scores most deterministically, plus intents with a
+keyless, checkable source where the best scores so far are low. Code in `app/intents/`; tests in `tests/intents/test_market_intents.py` and
+`tests/intents/test_data_intents.py`. Routes are in `MARKET_ROUTES`, `DATA_ROUTES` and `MORE_ROUTES` in `app/main.py`; the third batch is tested in `tests/intents/test_more_intents.py`. Every source failure is reported
+(`outcome`), never turned into a value.
+
+| Intent | Endpoint | Graded field | Source |
+|---|---|---|---|
+| `FX_NOW_CAD` / `_SEK` / `_EUR` | `/fx-now-cad`, `/fx-now-sek`, `/fx-now-eur` | `rate` | Frankfurter (ECB) + open.er-api.com (+ Bank of Canada for CAD); sources that differ by more than 2% give no rate. `rate` is units of the quote currency per 1 USD (USD/EUR 0.91), the direction the top-ranked miners return |
+| `CURRENCY_EXCHANGE_CONVERT` | `/currency-convert` | `converted_amount` | same rate sources |
+| `SSL_VERIFICATION_CERT` | `/ssl-check` | `certificate_valid` | live TLS handshake to a public address the service resolved itself; unreachable is `null`, not invalid |
+| `CVE_LOOKUP_CVSS` | `/cve-lookup` | `cvss_score` | NVD primary CVSS v3.1, Shodan CVEDB as labelled fallback |
+| `STOCK_PRICE_US_EQUITY` | `/stock-price` | `price_usd` | Nasdaq + CNBC last regular-session price, cross-checked (2% tolerance); an unknown ticker is `not_found` |
+| `IP_GEOLOCATION_GENERAL` | `/ip-geolocation` | `ip`, `country`, `city`, `latitude`, `longitude`, `isp` | ipwho.is + ipapi.is; private/reserved addresses are answered locally and never sent upstream |
+| `MACRO_ECONOMIC_INDICATOR_GENERAL` | `/macro-indicator` | `rate_pct` | World Bank WDI annual series (inflation, unemployment, GDP growth, interest rates, ...); central-bank policy rates are reported as unsupported, never replaced by another statistic |
+| `WEATHER_FORECAST_GENERAL` | `/weather-forecast` | `temp_max_c`, `temp_min_c`, `precipitation_probability_pct`, `condition` | Open-Meteo hourly forecast over the next N hours |
+| `FINANCIAL_DATA_GENERAL` | `/financial-data` | `market_cap_usd`, `volume_24h_usd`, `metrics` | coinpaprika (crypto), Nasdaq summary (US equities); P/E, EPS and revenue growth are not published by those sources and are never estimated |
+| `STORM_ALERT_GENERAL` | `/storm-alert` | `risk_score`, `risk_level`, `peak_gust_kmh`, `precipitation_mm`, `window` | documented 0-100 rule on Open-Meteo gusts, precipitation and weather codes, plus official US NWS alerts for US places (a warning sets a floor). Outside the US it says no official alert feed was checked |
+| `SPORTS_SCORE_GENERAL` / `GAME_RESULT_GENERAL` | `/sports-score`, `/game-result` | `home_team`, `away_team`, `home_score`, `away_score`, `status`, `date` (+ `winner`) | ESPN scoreboards (NBA, WNBA, NFL, MLB, NHL, major soccer) for today and the two previous days; the longest team-name match wins; a game in progress never gets a winner |
+| `VALIDATOR_PERFORMANCE_VERIFY_GENERAL` | `/validator-performance` | `effective_balance` (gwei) | two beacon-node operators must agree; attestation/proposal rates and yield are not available keyless and are not invented. The ChainSafe node is intermittent, so some answers carry confidence 0.7 (one operator) |
+| `TOKEN_HOLDER_COUNT_GENERAL` | `/token-holders` | `holders_count`, `token_symbol` | Blockscout, Ethereum mainnet only (other chains' explorers refuse unauthenticated clients and are reported as unsupported) |
+| `ACADEMIC_SEARCH_GENERAL` | `/academic-search` | `paper_titles`, `dois`, `total_matches` | Crossref, titles and DOIs as published |
+
+`NEWS_HEADLINES_GENERAL` (`/news-headlines`, GDELT) is implemented and served but **not declared**: GDELT allows one request per 5 s (so asks go through a limiter and a 10-minute cache) and answered in ~19 s on 2026-11-28, far beyond the request deadline. Google News RSS is fast but its terms limit it to personal, non-commercial use. Declare it only with a source that answers in a few seconds.
+
+Skipped on purpose: `MALWARE_DETECTION_HASH`, `URL_SCAN_VERDICT` and `THREAT_INTELLIGENCE_INDICATOR`. abuse.ch exports now require an Auth-Key and
+the remaining keyless feeds can only say "not listed", which is not a "clean" verdict.
